@@ -1,5 +1,7 @@
+import { Dashboard } from "./features/dashboard";
+
 const App = () => {
-  return <div>App</div>;
+  return <Dashboard />;
 };
 
 export default App;
