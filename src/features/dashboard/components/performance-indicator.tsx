@@ -1,35 +1,43 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IndianRupee, Smartphone, Users, TriangleAlert } from "lucide-react";
-
-const kpis = [
-  {
-    label: "Total revenue leakage",
-    value: "₹92.20 L",
-    footnote: "₹92,20,184 · full fleet",
-    hero: true,
-    icon: IndianRupee,
-  },
-  {
-    label: "Devices leaking",
-    value: "1,36,495",
-    footnote: "unbound dispatched devices",
-    icon: Smartphone,
-  },
-  {
-    label: "Clients impacted",
-    value: "375",
-    footnote: "clients in the source",
-    icon: Users,
-  },
-  {
-    label: "Largest bucket",
-    value: "₹54.06 L",
-    footnote: "Never Bound",
-    icon: TriangleAlert,
-  },
-];
+import { useGetSummary } from "../api/get-summary";
+import { PerformanceIndicatorSkeleton } from "./loading-skeleton";
+import { cnt, inr, inrShort } from "@/lib/utils";
 
 const PerformanceIndicator = () => {
+  const { data, isLoading } = useGetSummary();
+  const kpis = [
+    {
+      label: "Total revenue leakage",
+      value: inrShort(data?.totalAmt ?? 0),
+      footnote: `${inr(data?.totalAmt ?? 0)} · full fleet`,
+      hero: true,
+      icon: IndianRupee,
+    },
+    {
+      label: "Devices leaking",
+      value: cnt(data?.devices ?? 0),
+      footnote: "unbound dispatched devices",
+      icon: Smartphone,
+    },
+    {
+      label: "Clients impacted",
+      value: cnt(data?.clients ?? 0),
+      footnote: "clients in the source",
+      icon: Users,
+    },
+    {
+      label: "Largest bucket",
+      value: inrShort(data?.largestBucket?.amount ?? 0),
+      footnote: data?.largestBucket?.label ?? "",
+      icon: TriangleAlert,
+    },
+  ];
+
+  if (isLoading) {
+    return <PerformanceIndicatorSkeleton />;
+  }
+
   return (
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {kpis.map((kpi) => {
