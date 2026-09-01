@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local data (Excel import + SQLite)
+data/
+*.xlsx
+*.db
+.env
+.env.*

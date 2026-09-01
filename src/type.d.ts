@@ -1,9 +1,57 @@
+type BindStatus =
+  | "Never Bound"
+  | "Currently Unbound"
+  | "Never Bound - Bind Date<DC Date";
+
+type DepthLevel = 1 | 2 | 3;
+
+interface BindCell {
+  devices: number;
+  amount: number;
+}
+
+interface MatrixRow {
+  label: string;
+  by: Record<string, BindCell>;
+  devices: number;
+  amount: number;
+  quarters?: MatrixRow[];
+  months?: MatrixRow[];
+}
+
+interface LargestBucket {
+  label: string;
+  amount: number;
+}
+
 interface Summary {
   totalAmt: number;
   devices: number;
   clients: number;
-  largestBucket: {
-    label: string;
-    amount: number;
-  };
+  largestBucket: LargestBucket;
+  matrix: MatrixRow[];
+}
+
+interface DepthOption {
+  level: DepthLevel;
+  label: string;
+}
+
+interface PeriodToggle {
+  open: boolean;
+  onClick: () => void;
+}
+
+interface PeriodCellProps {
+  label: string;
+  indent?: string;
+  muted?: boolean;
+  bold?: boolean;
+  hideCaret?: boolean;
+  toggle?: PeriodToggle;
+}
+
+interface MatrixCellsProps {
+  row: MatrixRow;
+  grandAmount: number;
 }

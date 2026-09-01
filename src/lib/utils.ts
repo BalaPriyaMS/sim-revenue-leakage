@@ -14,3 +14,19 @@ export const inrShort = (v: number) => {
 
 export const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
 export const cnt = (v: number) => v.toLocaleString("en-IN");
+
+export const triggerDownload = (
+  filename: string,
+  content: string,
+  mime = "text/plain;charset=utf-8"
+) => {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
