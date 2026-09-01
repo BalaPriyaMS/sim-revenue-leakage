@@ -55,3 +55,11 @@ interface MatrixCellsProps {
   row: MatrixRow;
   grandAmount: number;
 }
+
+type TrendMetric = "amt" | "n";
+type TrendGranularity = "y" | "q" | "m";
+
+interface TrendOption<T> {
+  value: T;
+  label: string;
+}
