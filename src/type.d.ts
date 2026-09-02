@@ -24,6 +24,39 @@ interface LargestBucket {
   amount: number;
 }
 
+interface NamedBucket {
+  name: string;
+  amount: number;
+  devices: number;
+}
+
+interface TopClient {
+  name: string;
+  amount: number;
+  devices: number;
+}
+
+interface PhysSeries {
+  name: string;
+  amounts: number[];
+  devices: number[];
+}
+
+interface PhysTrend {
+  labels: string[];
+  series: PhysSeries[];
+}
+
+interface StackSeries {
+  name: string;
+  amounts: number[];
+}
+
+interface DevCxStack {
+  types: string[];
+  series: StackSeries[];
+}
+
 interface Summary {
   totalAmt: number;
   devices: number;
@@ -32,6 +65,11 @@ interface Summary {
   dcMax: string | null;
   largestBucket: LargestBucket;
   matrix: MatrixRow[];
+  topClients: TopClient[];
+  simStatus: NamedBucket[];
+  purpose: NamedBucket[];
+  physTrend: PhysTrend;
+  devCx: DevCxStack;
 }
 
 interface DepthOption {

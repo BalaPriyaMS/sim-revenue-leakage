@@ -1,7 +1,7 @@
-import fs from "node:fs";
+import Database from "better-sqlite3";
 import cors from "cors";
 import express from "express";
-import Database from "better-sqlite3";
+import fs from "node:fs";
 import XLSX from "xlsx";
 
 const app = express();
@@ -55,13 +55,46 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value TEXT
   );
-  CREATE TABLE IF NOT EXISTS devices (
+`);
+
+const DEVICES_DDL = `
+  CREATE TABLE devices (
     client TEXT,
     bind_status TEXT,
     sim_charges REAL,
-    dc_date TEXT
+    dc_date TEXT,
+    phys_status TEXT,
+    sim_status TEXT,
+    purpose TEXT,
+    dev_type TEXT,
+    cx_type TEXT
   );
-`);
+`;
+
+function ensureDevicesSchema() {
+  const cols = new Set(
+    db
+      .prepare("PRAGMA table_info(devices)")
+      .all()
+      .map((col) => col.name)
+  );
+  const needed = [
+    "client",
+    "bind_status",
+    "sim_charges",
+    "dc_date",
+    "phys_status",
+    "sim_status",
+    "purpose",
+    "dev_type",
+    "cx_type",
+  ];
+  if (needed.every((col) => cols.has(col))) return;
+  db.exec("DROP TABLE IF EXISTS devices");
+  db.exec(DEVICES_DDL);
+}
+
+ensureDevicesSchema();
 
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -74,15 +107,25 @@ function toIsoDate(value) {
     return `${parsed.y}-${pad2(parsed.m)}-${pad2(parsed.d)}`;
   }
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())}`;
+    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(
+      value.getDate()
+    )}`;
   }
   if (value == null || value === "") return null;
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
-  return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`;
+  return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(
+    parsed.getDate()
+  )}`;
 }
 
-const IMPORT_VERSION = "3";
+const IMPORT_VERSION = "4";
+
+function cell(row, key) {
+  const value = row[key];
+  if (value == null || value === "") return "(Blank)";
+  return String(value);
+}
 
 function importExcelIfNeeded() {
   const mtimeMs = String(fs.statSync(EXCEL_PATH).mtimeMs);
@@ -97,18 +140,26 @@ function importExcelIfNeeded() {
   const rows = XLSX.utils.sheet_to_json(sheet);
 
   const insert = db.prepare(`
-    INSERT INTO devices (client, bind_status, sim_charges, dc_date)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO devices (
+      client, bind_status, sim_charges, dc_date,
+      phys_status, sim_status, purpose, dev_type, cx_type
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const load = db.transaction((list) => {
     db.exec("DELETE FROM devices");
     for (const row of list) {
       insert.run(
-        row.Client || "(Blank)",
-        row["Dev Bind Status"] || "(Blank)",
+        cell(row, "Client"),
+        cell(row, "Dev Bind Status"),
         Number(row["Sim Charges Incurred"] || 0),
-        toIsoDate(row["DC Date"])
+        toIsoDate(row["DC Date"]),
+        cell(row, "Device Physical Status"),
+        cell(row, "Sim Status"),
+        cell(row, "Purpose"),
+        cell(row, "Dev Type"),
+        cell(row, "CX Type")
       );
     }
     db.prepare(
@@ -118,6 +169,140 @@ function importExcelIfNeeded() {
 
   load(rows);
   console.log(`Imported ${rows.length} rows into SQLite`);
+}
+
+function topBuckets(column, limit) {
+  return db
+    .prepare(
+      `
+    SELECT ${column} AS name, SUM(sim_charges) AS amount, COUNT(*) AS devices
+    FROM devices
+    GROUP BY ${column}
+    ORDER BY amount DESC
+    LIMIT ?
+  `
+    )
+    .all(limit);
+}
+
+function buildPhysTrend() {
+  const rows = db
+    .prepare(
+      `
+    SELECT
+      strftime('%Y', dc_date) AS year,
+      'Q' || (((CAST(strftime('%m', dc_date) AS INTEGER) - 1) / 3) + 1) AS quarter,
+      phys_status AS name,
+      SUM(sim_charges) AS amount,
+      COUNT(*) AS devices
+    FROM devices
+    WHERE dc_date IS NOT NULL
+    GROUP BY year, quarter, phys_status
+    ORDER BY year, quarter
+  `
+    )
+    .all();
+
+  const labels = [];
+  const labelIndex = new Map();
+  const names = new Set();
+  for (const row of rows) {
+    const label = `${row.year} ${row.quarter}`;
+    if (!labelIndex.has(label)) {
+      labelIndex.set(label, labels.length);
+      labels.push(label);
+    }
+    names.add(row.name);
+  }
+
+  const PHYS_ORDER = ["IC Inventory Stock", "Onfield"];
+  const seriesNames = [...names].sort((a, b) => {
+    const ia = PHYS_ORDER.indexOf(a);
+    const ib = PHYS_ORDER.indexOf(b);
+    if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    return a.localeCompare(b);
+  });
+  const series = seriesNames.map((name) => ({
+    name,
+    amounts: labels.map(() => 0),
+    devices: labels.map(() => 0),
+  }));
+  const seriesIndex = Object.fromEntries(
+    seriesNames.map((name, index) => [name, index])
+  );
+
+  for (const row of rows) {
+    const li = labelIndex.get(`${row.year} ${row.quarter}`);
+    const si = seriesIndex[row.name];
+    if (si == null) continue;
+    series[si].amounts[li] = row.amount;
+    series[si].devices[li] = row.devices;
+  }
+
+  return {
+    labels,
+    series: series.filter((item) => item.amounts.some((value) => value > 0)),
+  };
+}
+
+function buildDevCx() {
+  const CX_ORDER = ["Battery", "Vehicle", "Vendor"];
+
+  const types = db
+    .prepare(
+      `
+    SELECT dev_type AS name
+    FROM devices
+    GROUP BY dev_type
+    HAVING SUM(sim_charges) > 0
+    ORDER BY SUM(sim_charges) DESC
+    LIMIT 8
+  `
+    )
+    .all()
+    .map((row) => row.name);
+
+  const cxs = db
+    .prepare(
+      `
+    SELECT cx_type AS name
+    FROM devices
+    WHERE cx_type != 'NA'
+    GROUP BY cx_type
+    HAVING SUM(sim_charges) > 0
+  `
+    )
+    .all()
+    .map((row) => row.name)
+    .sort((a, b) => {
+      const ia = CX_ORDER.indexOf(a);
+      const ib = CX_ORDER.indexOf(b);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      return a.localeCompare(b);
+    });
+
+  const pairs = db
+    .prepare(
+      `
+    SELECT dev_type AS devType, cx_type AS cxType, SUM(sim_charges) AS amount
+    FROM devices
+    GROUP BY dev_type, cx_type
+  `
+    )
+    .all();
+
+  const grid = new Map();
+  for (const row of pairs) {
+    grid.set(`${row.devType}|${row.cxType}`, row.amount);
+  }
+
+  return {
+    types,
+    series: cxs.map((cx) => ({
+      name: cx,
+      amounts: types.map((type) => grid.get(`${type}|${cx}`) || 0),
+    })),
+  };
 }
 
 function getSummary() {
@@ -148,6 +333,21 @@ function getSummary() {
   `
     )
     .get();
+
+  const topClients = db
+    .prepare(
+      `
+    SELECT
+      client AS name,
+      SUM(sim_charges) AS amount,
+      COUNT(*) AS devices
+    FROM devices
+    GROUP BY client
+    ORDER BY amount DESC
+    LIMIT 12
+  `
+    )
+    .all();
 
   const yearRows = db
     .prepare(
@@ -218,6 +418,11 @@ function getSummary() {
       amount: largest?.amount ?? 0,
     },
     matrix: Object.values(years),
+    topClients,
+    simStatus: topBuckets("sim_status", 10),
+    purpose: topBuckets("purpose", 9),
+    physTrend: buildPhysTrend(),
+    devCx: buildDevCx(),
   };
 }
 

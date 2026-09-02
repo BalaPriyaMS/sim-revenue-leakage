@@ -15,6 +15,24 @@ export const inrShort = (v: number) => {
 export const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
 export const cnt = (v: number) => v.toLocaleString("en-IN");
 
+export const CHART_PALETTE = [
+  "#a8354a",
+  "#c2691a",
+  "#3f6f97",
+  "#2f7f7a",
+  "#6a5a91",
+  "#5d7f4f",
+  "#8a6a4f",
+  "#9c4f6d",
+  "#4a7ba7",
+  "#7d8c3f",
+  "#b5793a",
+  "#5c6b7a",
+] as const;
+
+export const chartColor = (index: number, offset = 0) =>
+  CHART_PALETTE[(index + offset) % CHART_PALETTE.length];
+
 const MONTHS_SHORT = [
   "Jan",
   "Feb",
