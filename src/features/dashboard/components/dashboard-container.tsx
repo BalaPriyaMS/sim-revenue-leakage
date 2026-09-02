@@ -1,3 +1,6 @@
+import { cnt, fmtDcDate, inrShort } from "@/lib/utils";
+
+import { useGetSummary } from "../api/get-summary";
 import BindStatusChart from "./bind-status-chart";
 import DetailTable from "./detail-table";
 import DeviceCxChart from "./device-cx-chart";
@@ -10,7 +13,14 @@ import SimStatusChart from "./sim-status-chart";
 import TopClientsChart from "./top-clients-chart";
 import TrendChart from "./trend-chart";
 
+const dcRange = (
+  dcMin: string | null | undefined,
+  dcMax: string | null | undefined
+) => (dcMin && dcMax ? `${fmtDcDate(dcMin)} → ${fmtDcDate(dcMax)}` : "—");
+
 const DashboardContainer = () => {
+  const { data } = useGetSummary();
+
   return (
     <div className="min-h-screen bg-paper">
       <div className="mx-auto max-w-[1600px] space-y-4 px-6 py-5">
@@ -23,7 +33,8 @@ const DashboardContainer = () => {
               Revenue Leakage
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              DC dates 26 Feb 2020 → 19 Aug 2026
+              DC dates {dcRange(data?.dcMin, data?.dcMax)}
+              {data ? ` · ${cnt(data.devices)} source records` : ""}
             </p>
           </div>
           <div className="text-right">
@@ -31,7 +42,7 @@ const DashboardContainer = () => {
               Total in view
             </p>
             <p className="font-mono text-2xl font-semibold text-alert">
-              ₹92.20 L
+              {data ? inrShort(data.totalAmt) : "—"}
             </p>
           </div>
         </header>

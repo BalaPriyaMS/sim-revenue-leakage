@@ -15,6 +15,27 @@ export const inrShort = (v: number) => {
 export const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
 export const cnt = (v: number) => v.toLocaleString("en-IN");
 
+const MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export const fmtDcDate = (iso: string) => {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return "—";
+  return `${day} ${MONTHS_SHORT[month - 1]} ${year}`;
+};
+
 export const triggerDownload = (
   filename: string,
   content: string,

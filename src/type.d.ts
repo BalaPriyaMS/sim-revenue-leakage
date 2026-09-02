@@ -28,6 +28,8 @@ interface Summary {
   totalAmt: number;
   devices: number;
   clients: number;
+  dcMin: string | null;
+  dcMax: string | null;
   largestBucket: LargestBucket;
   matrix: MatrixRow[];
 }
@@ -62,4 +64,10 @@ type TrendGranularity = "y" | "q" | "m";
 interface TrendOption<T> {
   value: T;
   label: string;
+}
+
+interface BindMixSlice {
+  name: BindStatus;
+  amount: number;
+  devices: number;
 }

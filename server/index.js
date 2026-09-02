@@ -63,25 +63,36 @@ db.exec(`
   );
 `);
 
-function toDate(value) {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function toIsoDate(value) {
   if (typeof value === "number") {
     const parsed = XLSX.SSF.parse_date_code(value);
     if (!parsed) return null;
-    return new Date(parsed.y, parsed.m - 1, parsed.d);
+    return `${parsed.y}-${pad2(parsed.m)}-${pad2(parsed.d)}`;
   }
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())}`;
+  }
+  if (value == null || value === "") return null;
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  if (Number.isNaN(parsed.getTime())) return null;
+  return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`;
 }
+
+const IMPORT_VERSION = "3";
 
 function importExcelIfNeeded() {
   const mtimeMs = String(fs.statSync(EXCEL_PATH).mtimeMs);
+  const stamp = `${IMPORT_VERSION}:${mtimeMs}`;
   const saved = db
     .prepare("SELECT value FROM meta WHERE key = 'excel_mtime'")
     .get();
-  if (saved?.value === mtimeMs) return;
+  if (saved?.value === stamp) return;
 
-  const workbook = XLSX.readFile(EXCEL_PATH, { cellDates: true });
+  const workbook = XLSX.readFile(EXCEL_PATH);
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(sheet);
 
@@ -93,17 +104,16 @@ function importExcelIfNeeded() {
   const load = db.transaction((list) => {
     db.exec("DELETE FROM devices");
     for (const row of list) {
-      const date = toDate(row["DC Date"]);
       insert.run(
         row.Client || "(Blank)",
         row["Dev Bind Status"] || "(Blank)",
         Number(row["Sim Charges Incurred"] || 0),
-        date ? date.toISOString().slice(0, 10) : null
+        toIsoDate(row["DC Date"])
       );
     }
     db.prepare(
       "INSERT OR REPLACE INTO meta (key, value) VALUES ('excel_mtime', ?)"
-    ).run(mtimeMs);
+    ).run(stamp);
   });
 
   load(rows);
@@ -119,7 +129,9 @@ function getSummary() {
     SELECT
       SUM(sim_charges) AS totalAmt,
       COUNT(*) AS devices,
-      COUNT(DISTINCT client) AS clients
+      COUNT(DISTINCT client) AS clients,
+      MIN(dc_date) AS dcMin,
+      MAX(dc_date) AS dcMax
     FROM devices
   `
     )
@@ -199,6 +211,8 @@ function getSummary() {
     totalAmt: kpis.totalAmt || 0,
     devices: kpis.devices || 0,
     clients: kpis.clients || 0,
+    dcMin: kpis.dcMin || null,
+    dcMax: kpis.dcMax || null,
     largestBucket: {
       label: largest?.label ?? "—",
       amount: largest?.amount ?? 0,
